@@ -1,0 +1,23 @@
+# Reviewers are requested automatically from this file. Leader reviews everything.
+*                         @emancode-dev
+/src/adapters/            @emancode-dev
+/src/screens/Home.tsx     @Alizay11eng
+/src/screens/Board.tsx    @Alizay11eng
+/src/screens/Feelings.tsx @Alizay11eng
+/src/screens/Emergency.tsx @Alizay11eng
+/src/components/          @Alizay11eng @emancode-dev
+/src/screens/MyCards.tsx  @KhadijaMehmood05
+/src/screens/Caregiver.tsx @KhadijaMehmood05
+/src/screens/Login.tsx    @KhadijaMehmood05 @buildswithadnan
+/src/screens/Voice.tsx    @yusra-ali10
+/src/screens/Settings.tsx @yusra-ali10
+/src/logic/commands.ts    @yusra-ali10
+/src/screens/Sign.tsx     @bilalsadozai-eng
+/src/sign/                @bilalsadozai-eng
+/ml/                      @bilalsadozai-eng
+/api/                     @buildswithadnan @emancode-dev
+/db/                      @buildswithadnan @emancode-dev
+/src/data/                @emancode-dev
+/src/i18n/                @emancode-dev
+/src/logic/sentence.ts    @emancode-dev
+/docs/                    @emancode-dev
