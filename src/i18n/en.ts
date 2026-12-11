@@ -102,5 +102,7 @@ export const en = {
   markNotDone: "Mark as not done",
   completed: "done",
   allDone: "All done for today. Well done!",
+    speakIt: "Speak it?",
 };
 export type Dict = typeof en;
+

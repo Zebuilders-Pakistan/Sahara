@@ -21,6 +21,7 @@ const getCtor = (): Ctor | undefined => {
 
 export const webListen: ListenAdapter = {
   isSupported: () => !!getCtor(),
+
   start({ lang, onResult, onEnd, onError }) {
     const Rec = getCtor();
     if (!Rec) {
@@ -32,7 +33,10 @@ export const webListen: ListenAdapter = {
     r.interimResults = false;
     r.maxAlternatives = 1;
     r.onresult = (e) => onResult(e.results[0][0].transcript);
-    r.onerror = (e) => onError?.(e.error);
+   r.onerror = (e) => {
+  console.log("Recognition error:", e.error);
+  onError?.(e.error);
+};
     r.onend = () => onEnd?.();
     r.start();
     return { stop: () => r.stop() };

@@ -1,26 +1,52 @@
+
 import type { Card, Command } from "./types";
 
-// Turns what the microphone heard into an app command.
-// OWNER: Voice & accessibility lead. Keep the command list SHORT and always
-// leave tapping as an alternative. Add Urdu words as you test with real voices.
+// Keep commands short and always leave tapping as an alternative.
+const normalize = (text: string) =>
+  text.trim().toLowerCase().replace(/[؟،۔,.!?]/g, "");
 
-const has = (t: string, words: string[]) => words.some((w) => t.includes(w));
+const has = (text: string, words: string[]) =>
+  words.some((word) => text.includes(word));
 
 export function parseCommand(transcript: string, cards: Card[]): Command | null {
-  const t = transcript.trim().toLowerCase();
+  const t = normalize(transcript);
   if (!t) return null;
 
-  if (has(t, ["emergency", "ایمرجنسی", "ہنگامی"])) return { type: "emergency" };
-  if (has(t, ["repeat", "again", "دوبارہ", "پھر سے"])) return { type: "repeat" };
-  if (has(t, ["clear", "delete all", "صاف"])) return { type: "clear" };
-  if (has(t, ["back", "undo", "پیچھے"])) return { type: "back" };
-  if (t === "speak" || has(t, ["say it", "بولو", "بولیں"])) return { type: "speak" };
+  if (has(t, ["emergency", "ایمرجنسی", "ہنگامی", "مدد"])) {
+    return { type: "emergency" };
+  }
 
-  // "I need water" -> cards [I, need, water]
+  if (has(t, ["repeat", "again", "دوبارہ", "پھر سے", "ایک بار پھر"])) {
+    return { type: "repeat" };
+  }
+
+  if (has(t, ["clear", "delete all", "صاف", "سب صاف", "مٹا دو"])) {
+    return { type: "clear" };
+  }
+
+  if (has(t, ["back", "undo", "پیچھے", "واپس"])) {
+    return { type: "back" };
+  }
+
+  if (
+    t === "speak" ||
+    has(t, ["say it", "speak it", "بولو", "بولیں", "سناؤ", "سنائیں"])
+  ) {
+    return { type: "speak" };
+  }
+
+  // Match English and Urdu card words.
   const matched: Card[] = [];
+
   for (const token of t.split(/\s+/)) {
-    const card = cards.find((c) => c.en.toLowerCase() === token || c.ur === token);
+    const card = cards.find(
+      (c) =>
+        normalize(c.en) === token ||
+        normalize(c.ur) === token
+    );
+
     if (card) matched.push(card);
   }
+
   return matched.length >= 2 ? { type: "phrase", cards: matched } : null;
 }

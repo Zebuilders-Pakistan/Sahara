@@ -100,4 +100,5 @@ export const ur: Dict = {
   markNotDone: "نشان ہٹائیں",
   completed: "مکمل",
   allDone: "آج کے سارے کام مکمل۔ شاباش!",
+    speakIt: "کیا آپ اسے سنانا چاہتے ہیں؟",
 };
