@@ -50,17 +50,19 @@ where speech is hard — tap picture cards to build a sentence, and the app spea
 
 | | Feature | Status |
 | --- | --- | --- |
-| 💬 | **Talk board** – categorised picture cards and a sentence builder with correct Urdu word order | ✅ Ready |
+| 🌐 | **Landing page (`/`)** – bilingual SaaS overview, live voice demo, use cases, modalities & FAQ | ✅ Ready |
+| 📊 | **Workspace dashboard (`/dashboard`)** – left-sidebar navigation, speech activity chart, routine radial gauge, saved/recent log & quick profile switcher | ✅ Ready |
+| 💬 | **Talk board (`/board`)** – categorised picture cards, card search, saved phrases & sentence builder with Urdu word order | ✅ Ready |
 | 🔊 | **Speech** – speaks cards and sentences in English or Urdu, adjustable speed | ✅ Ready |
-| 🆘 | **Emergency** – one-tap, large emergency phrases, always available from the header | ✅ Ready |
-| 😊 | **Feelings** – quick ways to say how you feel | ✅ Ready |
-| 🎙️ | **Voice commands** – "speak", "clear", "help"… in English and Urdu | ✅ Ready |
-| 🖼️ | **My cards** – make your own cards with photos; they appear on the Talk board | ✅ Ready (on device) |
-| 📅 | **Daily routine** – picture schedule: tap to hear, tick when done, edit and reorder | ✅ Ready (on device) |
-| 🧑‍🤝‍🧑 | **Caregiver area** – communicator profiles, export / delete data, account status | ✅ Ready (on device) |
-| ♿ | **Accessibility** – right-to-left Urdu, text size, high contrast, 48 px targets, screen-reader labels | ✅ Ready |
-| 🔐 | **Accounts & sync** – sign up / sign in (JWT), profiles & custom cards in Neon | 🚧 API started |
-| 🤟 | **Pakistani Sign Language** – on-device sign recognition | 🗓️ Planned (v1.5) |
+| 🆘 | **Emergency (`/emergency`)** – one-tap large emergency phrases + high-contrast bystander readout | ✅ Ready |
+| 😊 | **Feelings (`/feelings`)** – emotion sentences + sensory comfort requests | ✅ Ready |
+| 🎙️ | **Voice commands (`/voice`)** – hands-free mic commands + tap-to-test command chips in English and Urdu | ✅ Ready |
+| 🖼️ | **My cards (`/my-cards`)** – make your own cards with photos; they appear on the Talk board | ✅ Ready (on device) |
+| 📅 | **Daily routine (`/routine`)** – picture schedule: tap to hear, tick when done, edit and reorder | ✅ Ready (on device) |
+| 🧑‍🤝‍🧑 | **Caregiver area (`/caregiver`)** – communicator profiles, export / delete data, account status | ✅ Ready (on device) |
+| ♿ | **Accessibility (`/settings`)** – right-to-left Urdu, text size, high contrast, 48 px targets, screen-reader labels | ✅ Ready |
+| 🔐 | **Accounts & API (`/login`, `/api/*`)** – 1-click demo login + local dummy accounts + Neon Postgres APIs (`auth`, `profiles`, `cards`, `boards`, `sentences`) | ✅ Ready (connect Neon to sync) |
+| 🤟 | **Pakistani Sign Language (`/sign`)** – on-device camera preview + starter PSL cards (ML recognition in v1.5) | 🗓️ Planned (v1.5) |
 
 ## Tech stack
 
@@ -91,7 +93,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. Everything except sign-in works: cards, speech, voice commands, emergency, my cards, routine and caregiver profiles (saved on the device).
+Open **http://localhost:5173** for the landing page, **http://localhost:5173/dashboard** for the left-sidebar workspace, or **http://localhost:5173/login** for 1-click Demo Caregiver / Speech Therapist sign-in. Everything works offline with no database required.
 
 ### 2. Run with the database (optional)
 

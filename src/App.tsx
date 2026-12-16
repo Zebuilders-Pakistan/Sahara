@@ -1,10 +1,12 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
+import { ThemeSync } from "./components/ThemeSync";
 import { Board } from "./screens/Board";
 import { Caregiver } from "./screens/Caregiver";
+import { Dashboard } from "./screens/Dashboard";
 import { Emergency } from "./screens/Emergency";
 import { Feelings } from "./screens/Feelings";
-import { Home } from "./screens/Home";
+import { Landing } from "./screens/Landing";
 import { Login } from "./screens/Login";
 import { MyCards } from "./screens/MyCards";
 import { Routine } from "./screens/Routine";
@@ -14,20 +16,30 @@ import { Voice } from "./screens/Voice";
 
 export default function App() {
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Home />} />
-        <Route path="board" element={<Board />} />
-        <Route path="feelings" element={<Feelings />} />
-        <Route path="emergency" element={<Emergency />} />
-        <Route path="voice" element={<Voice />} />
-        <Route path="sign" element={<Sign />} />
-        <Route path="my-cards" element={<MyCards />} />
-        <Route path="routine" element={<Routine />} />
-        <Route path="caregiver" element={<Caregiver />} />
-        <Route path="login" element={<Login />} />
-        <Route path="settings" element={<Settings />} />
-      </Route>
-    </Routes>
+    <>
+      <ThemeSync />
+      <Routes>
+        {/* Public SaaS Landing & Dummy Auth Pages */}
+        <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Login />} />
+
+        {/* Left-Sidebar Workspace & Dedicated Feature Screens */}
+        <Route element={<AppShell />}>
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="board" element={<Board />} />
+          <Route path="feelings" element={<Feelings />} />
+          <Route path="emergency" element={<Emergency />} />
+          <Route path="voice" element={<Voice />} />
+          <Route path="sign" element={<Sign />} />
+          <Route path="my-cards" element={<MyCards />} />
+          <Route path="routine" element={<Routine />} />
+          <Route path="caregiver" element={<Caregiver />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   );
 }

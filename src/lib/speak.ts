@@ -1,6 +1,7 @@
 import { speech } from "@/adapters";
 import { compose } from "@/logic/sentence";
 import type { Card, Lang } from "@/logic/types";
+import { useActivity } from "@/store/activity";
 import { useSettings } from "@/store/settings";
 
 /** Speak a list of cards (a sentence) in the current language. */
@@ -13,6 +14,7 @@ export async function speakCards(cards: Card[]) {
 }
 
 export async function speakText(text: string, lang: Lang, rate = 1, audioUrl?: string) {
+  useActivity.getState().recordSpoken(text, lang);
   try {
     await speech.speak(text, { lang, rate, audioUrl });
   } catch {

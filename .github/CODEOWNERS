@@ -1,6 +1,8 @@
 # Reviewers are requested automatically from this file. Leader reviews everything.
 *                         @emancode-dev
 /src/adapters/            @emancode-dev
+/src/screens/Landing.tsx  @emancode-dev
+/src/screens/Dashboard.tsx @emancode-dev @Alizay11eng
 /src/screens/Home.tsx     @Alizay11eng
 /src/screens/Board.tsx    @Alizay11eng
 /src/screens/Feelings.tsx @Alizay11eng

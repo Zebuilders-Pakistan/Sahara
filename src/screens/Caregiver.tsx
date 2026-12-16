@@ -2,22 +2,21 @@ import { useState } from "react";
 import { files, storage } from "@/adapters";
 import { Badge, Button, ConfirmButton, EmptyState, LinkButton, Notice, PageHeader, Panel, Section, Segmented, TextField } from "@/components/ui";
 import { useT } from "@/i18n";
-import { getToken, setToken } from "@/lib/api";
 import type { Lang } from "@/logic/types";
+import { useActivity } from "@/store/activity";
+import { useAuth } from "@/store/auth";
 import { useCustomCards } from "@/store/customCards";
 import { useProfiles } from "@/store/profiles";
 import { useRoutine } from "@/store/routine";
 import { useSettings } from "@/store/settings";
 
-// OWNER: @KhadijaMehmood05 (caregiver tools). Profiles are saved on the device for guests.
-// Next: boards editor, per-profile voice speed/text size, sync with /api/profiles after sign-in.
 export function Caregiver() {
   const t = useT();
   const setSettings = useSettings((s) => s.set);
+  const { user, signOut, signInDemo } = useAuth();
   const { profiles, activeId, add, remove, setActive } = useProfiles();
   const [name, setName] = useState("");
   const [lang, setLang] = useState<Lang>("en");
-  const [signedIn, setSignedIn] = useState(() => Boolean(getToken()));
   const [notice, setNotice] = useState("");
 
   const langOptions = [
@@ -41,9 +40,11 @@ export function Caregiver() {
     const data = {
       app: "SAHAARA",
       exportedAt: new Date().toISOString(),
+      account: user,
       profiles: useProfiles.getState().profiles,
       customCards: useCustomCards.getState().cards,
       routine: useRoutine.getState().steps,
+      savedPhrases: useActivity.getState().savedPhrases,
       settings: storage.get("settings", {}),
     };
     files.download(`sahaara-data-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2));
@@ -53,12 +54,47 @@ export function Caregiver() {
     useProfiles.getState().clearAll();
     useCustomCards.getState().clearAll();
     useRoutine.getState().clearAll();
+    useActivity.getState().clearHistory();
     setNotice(t("dataDeleted"));
   };
 
   return (
-    <div className="space-y-10 py-4">
+    <div className="space-y-8 py-2">
       <PageHeader icon="🧑‍🤝‍🧑" title={t("caregiver")} subtitle={t("caregiverIntro")} />
+
+      <Section title={t("account")}>
+        <Panel className="flex flex-wrap items-center justify-between gap-4">
+          {user ? (
+            <>
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-royal text-lg font-bold text-white">
+                  {user.name.charAt(0).toUpperCase()}
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-lg font-bold">{user.name}</p>
+                    <Badge tone="amber">{user.isDemo ? "Demo" : user.role}</Badge>
+                  </div>
+                  <p className="text-sm text-ink/65">{user.email}</p>
+                </div>
+              </div>
+              <Button variant="secondary" onClick={signOut}>
+                {t("logout")}
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="text-base font-bold text-ink/80">{t("guestMode")}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={() => signInDemo("caregiver")}>
+                  ⚡ {t("demoCaregiver")}
+                </Button>
+                <LinkButton to="/login">{t("login")}</LinkButton>
+              </div>
+            </>
+          )}
+        </Panel>
+      </Section>
 
       <Section title={t("profiles")}>
         {profiles.length === 0 ? (
@@ -96,19 +132,6 @@ export function Caregiver() {
           <Button type="submit" icon="➕" disabled={!name.trim()}>
             {t("addProfile")}
           </Button>
-        </Panel>
-      </Section>
-
-      <Section title={t("account")}>
-        <Panel className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-lg">{signedIn ? t("signedIn") : t("guestMode")}</p>
-          {signedIn ? (
-            <Button variant="secondary" onClick={() => (setToken(null), setSignedIn(false))}>
-              {t("logout")}
-            </Button>
-          ) : (
-            <LinkButton to="/login">{t("login")}</LinkButton>
-          )}
         </Panel>
       </Section>
 
