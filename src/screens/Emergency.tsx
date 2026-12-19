@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { alarm, storage } from "@/adapters";
+import { alarm } from "@/adapters";
 import { PageHeader, Panel, Section } from "@/components/ui";
 import { emergencyPhrases } from "@/data/starterCards";
 import { useT } from "@/i18n";
@@ -21,18 +21,14 @@ export function Emergency() {
   const [activePhrase, setActivePhrase] = useState("");
   const [alarmActive, setAlarmActive] = useState(false);
   const [alarmError, setAlarmError] = useState(false);
-  const [medicalCard, setMedicalCard] = useState(() =>
-    storage.get<EmergencyMedicalCard>("emergency-medical-card", emptyMedicalCard),
-  );
+  const [medicalCard, setMedicalCard] = useState(emptyMedicalCard);
   const isUr = lang === "ur";
 
   useEffect(() => () => alarm.stop(), []);
 
   const updateMedicalCard = (patch: Partial<EmergencyMedicalCard>) => {
     setMedicalCard((current) => {
-      const updated = { ...current, ...patch };
-      storage.set("emergency-medical-card", updated);
-      return updated;
+      return { ...current, ...patch };
     });
   };
 
@@ -146,8 +142,8 @@ export function Emergency() {
         <Panel className="space-y-4">
           <p className="text-sm font-semibold text-ink/75">
             {isUr
-              ? "یہ معلومات صرف اس آلے پر محفوظ ہوتی ہیں۔"
-              : "Saved on this device only."}
+              ? "یہ معلومات صرف اس صفحے پر عارضی طور پر رہتی ہیں؛ محفوظ یا ارسال نہیں ہوتیں۔"
+              : "Kept on this screen for this session only; not saved or sent."}
           </p>
           <label className="block space-y-1.5">
             <span className="font-bold">{isUr ? "بات کرنے والے کا نام" : "Communicator name"}</span>
