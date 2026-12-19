@@ -12,6 +12,7 @@ import { useActivity } from "@/store/activity";
 import { useCustomCards } from "@/store/customCards";
 import { useSentence } from "@/store/sentence";
 import { useSettings } from "@/store/settings";
+import { useFocusLock } from "@/store/focusLock";
 
 export function Board() {
   const t = useT();
@@ -19,6 +20,7 @@ export function Board() {
   const add = useSentence((s) => s.add);
   const custom = useCustomCards((s) => s.cards);
   const { savedPhrases, removeSavedPhrase } = useActivity();
+  const focusLocked = useFocusLock((s) => s.locked);
   const [searchParams] = useSearchParams();
   const [cat, setCat] = useState<CategoryId | "all">("core");
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
@@ -63,14 +65,14 @@ export function Board() {
                   <span aria-hidden>{p.emoji}</span>
                   <span>{label}</span>
                 </button>
-                <button
+                {!focusLocked && <button
                   type="button"
                   aria-label={`${t("remove")}: ${label}`}
                   onClick={() => removeSavedPhrase(p.id)}
                   className="pe-2.5 ps-1 text-xs font-bold text-ink/40 hover:text-coral"
                 >
                   ×
-                </button>
+                </button>}
               </div>
             );
           })}

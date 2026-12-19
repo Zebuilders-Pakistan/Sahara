@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { storage } from "@/adapters";
-import { setToken } from "@/lib/api";
-import { newId } from "@/logic/list";
+import { api, setToken } from "@/lib/api";
+import { useCareCircle } from "@/store/careCircle";
+import { useProfiles } from "@/store/profiles";
 
 const USER_KEY = "authUser";
 const ACCOUNTS_KEY = "dummyAccounts";
@@ -49,16 +50,21 @@ function loadAccounts(): StoredAccount[] {
 interface AuthStore {
   user: AuthUser | null;
   signInDemo: (preset?: "caregiver" | "therapist") => AuthUser;
-  signIn: (email: string, password: string) => AuthUser;
-  register: (input: { name: string; email: string; password: string; role?: UserRole }) => AuthUser;
+  signIn: (email: string, password: string) => Promise<AuthUser>;
+  register: (input: { name: string; email: string; password: string; role?: UserRole }) => Promise<AuthUser>;
   signOut: () => void;
 }
 
 export const useAuth = create<AuthStore>((set) => {
-  const persistUser = (u: AuthUser | null) => {
+  const persistUser = (u: AuthUser | null, token?: string) => {
+    const previous = storage.get<AuthUser | null>(USER_KEY, null);
+    if (previous && !previous.isDemo && (!u || previous.id !== u.id)) {
+      useProfiles.getState().clearRemote();
+      useCareCircle.getState().clearRemote();
+    }
     if (u) {
       storage.set(USER_KEY, u);
-      setToken(`demo-token-${u.id}`);
+      setToken(token ?? (u.isDemo ? `demo-token-${u.id}` : null));
     } else {
       storage.remove(USER_KEY);
       setToken(null);
@@ -76,14 +82,13 @@ export const useAuth = create<AuthStore>((set) => {
       return user;
     },
 
-    signIn: (rawEmail, rawPassword) => {
+    signIn: async (rawEmail, rawPassword) => {
       const email = rawEmail.trim().toLowerCase();
-      const password = rawPassword.trim();
+      const password = rawPassword;
       if (!email || !email.includes("@")) throw new Error("Please enter a valid email address.");
-      if (password.length < 4) throw new Error("Password must be at least 4 characters.");
-
       const existing = loadAccounts().find((a) => a.email.toLowerCase() === email);
       if (existing) {
+        if (existing.password !== password) throw new Error("Email or password is wrong.");
         const user: AuthUser = {
           id: existing.id,
           name: existing.name,
@@ -95,44 +100,26 @@ export const useAuth = create<AuthStore>((set) => {
         return user;
       }
 
-      // Dummy sign-in accepts any valid email + password so testing works with zero setup
-      const derivedName = email
-        .split("@")[0]
-        .replace(/[._-]+/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-      const user: AuthUser = {
-        id: newId("user"),
-        name: derivedName || "SAHAARA User",
-        email,
-        role: "caregiver",
-        isDemo: true,
-      };
-      persistUser(user);
+      const response = await api<{ token: string; user: Omit<AuthUser, "isDemo"> }>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      const user: AuthUser = { ...response.user, isDemo: false };
+      persistUser(user, response.token);
       return user;
     },
 
-    register: ({ name, email: rawEmail, password, role = "caregiver" }) => {
+    register: async ({ name, email: rawEmail, password, role = "caregiver" }) => {
       const cleanName = name.trim();
       const email = rawEmail.trim().toLowerCase();
       if (!cleanName) throw new Error("Please enter your name.");
       if (!email || !email.includes("@")) throw new Error("Please enter a valid email address.");
-      if (password.length < 6) throw new Error("Password must be at least 6 characters.");
-
-      const custom = storage.get<StoredAccount[]>(ACCOUNTS_KEY, []);
-      const account: StoredAccount = {
-        id: newId("user"),
-        name: cleanName,
-        email,
-        role,
-        password,
-        isDemo: true,
-      };
-      storage.set(
-        ACCOUNTS_KEY,
-        [...custom.filter((a) => a.email.toLowerCase() !== email), account],
-      );
-      const user: AuthUser = { id: account.id, name: account.name, email: account.email, role: account.role, isDemo: true };
-      persistUser(user);
+      const response = await api<{ token: string; user: Omit<AuthUser, "isDemo"> }>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ name: cleanName, email, password, role }),
+      });
+      const user: AuthUser = { ...response.user, isDemo: false };
+      persistUser(user, response.token);
       return user;
     },
 

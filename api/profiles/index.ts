@@ -10,8 +10,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === "GET") {
     const rows = await sql`
-      SELECT id, name, language, settings, created_at
-      FROM communicators WHERE owner_id = ${session.userId} ORDER BY created_at`;
+      SELECT c.id, c.name, c.language, c.settings, c.created_at,
+             (c.owner_id = ${session.userId}) AS is_owner, m.role AS care_role
+      FROM communicators c
+      LEFT JOIN care_circle_members m ON m.communicator_id = c.id AND m.user_id = ${session.userId}
+      WHERE c.owner_id = ${session.userId} OR m.user_id = ${session.userId}
+      ORDER BY c.created_at`;
     return res.status(200).json({ profiles: rows });
   }
 
@@ -53,6 +57,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === "DELETE") {
     if (req.query.all === "1") {
       // Cascades to boards, saved_sentences, routines, usage_events, and profile-linked custom_cards.
+      await sql`DELETE FROM care_circle_members WHERE user_id = ${session.userId}`;
       await sql`DELETE FROM custom_cards WHERE owner_id = ${session.userId}`;
       await sql`DELETE FROM communicators WHERE owner_id = ${session.userId}`;
       return res.status(200).json({ deleted: "all" });

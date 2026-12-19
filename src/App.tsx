@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
 import { ThemeSync } from "./components/ThemeSync";
 import { Board } from "./screens/Board";
@@ -13,8 +13,15 @@ import { Routine } from "./screens/Routine";
 import { Settings } from "./screens/Settings";
 import { Sign } from "./screens/Sign";
 import { Voice } from "./screens/Voice";
+import { isFocusRoute, useFocusLock } from "./store/focusLock";
 
 export default function App() {
+  const location = useLocation();
+  const locked = useFocusLock((state) => state.locked);
+  if (locked && !isFocusRoute(location.pathname)) {
+    return <Navigate to="/board" replace />;
+  }
+
   return (
     <>
       <ThemeSync />

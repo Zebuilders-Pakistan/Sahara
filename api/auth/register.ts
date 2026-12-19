@@ -12,6 +12,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const body = (req.body ?? {}) as Record<string, unknown>;
   const email = normalizeEmail(body.email);
+  const role = body.role === "therapist" || body.role === "family" ? body.role : "caregiver";
   const nameErr = validateName(body.name);
   const passErr = validatePassword(body.password);
 
@@ -22,8 +23,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const hash = await bcrypt.hash(body.password as string, 10);
   try {
     const rows = await sql`
-      INSERT INTO users (email, password_hash, name)
-      VALUES (${email}, ${hash}, ${(body.name as string).trim()})
+      INSERT INTO users (email, password_hash, name, role)
+      VALUES (${email}, ${hash}, ${(body.name as string).trim()}, ${role})
       RETURNING id, email, name, role`;
     const user = rows[0];
     res.status(201).json({ token: await signToken({ userId: user.id, role: user.role }), user });

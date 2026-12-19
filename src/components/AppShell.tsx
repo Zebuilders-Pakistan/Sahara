@@ -14,11 +14,17 @@ import {
   IconVoice,
 } from "./SidebarIcons";
 import { useT, type TKey } from "@/i18n";
+import { Button } from "@/components/ui";
 import { useAuth } from "@/store/auth";
 import { useCustomCards } from "@/store/customCards";
 import { useProfiles } from "@/store/profiles";
 import { useRoutine } from "@/store/routine";
 import { useSettings } from "@/store/settings";
+import { FOCUS_ROUTES, useFocusLock } from "@/store/focusLock";
+import { getCareCircle, useCareCircle } from "@/store/careCircle";
+import { location } from "@/adapters";
+import { api } from "@/lib/api";
+import { FocusLockModal } from "./FocusLockModal";
 
 interface NavItem {
   to: string;
@@ -26,6 +32,88 @@ interface NavItem {
   icon: ReactNode;
   badge?: string;
   danger?: boolean;
+}
+
+function LocationTracker({ profileId, canTrackLocation }: { profileId: string | null; canTrackLocation: boolean }) {
+  const user = useAuth((state) => state.user);
+  const cloudProfileId =
+    user && !user.isDemo && profileId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(profileId)
+      ? profileId
+      : null;
+  const circles = useCareCircle((state) => state.circles);
+  const setHeartbeat = useCareCircle((state) => state.setHeartbeat);
+  const setLocationConsented = useCareCircle((state) => state.setLocationConsented);
+  const setLocationError = useCareCircle((state) => state.setLocationError);
+  const setConsentVersion = useCareCircle((state) => state.setConsentVersion);
+  const localCircle = getCareCircle(profileId, circles);
+  const consented = localCircle.locationConsented;
+  const consentVersion = localCircle.consentVersion;
+
+  useEffect(() => {
+    if (!profileId || !consented || !canTrackLocation) return;
+    let lastSavedAt = 0;
+    const reconcileConsent = async () => {
+      if (!cloudProfileId) {
+        setLocationConsented(profileId, false);
+        return;
+      }
+      try {
+        const status = await api<{
+          consent_version: number;
+          heartbeat: { consented: boolean } | null;
+        }>(`/care-location?communicator_id=${cloudProfileId}`);
+        setConsentVersion(profileId, status.consent_version);
+        if (!status.heartbeat?.consented || status.consent_version !== consentVersion) {
+          setLocationConsented(profileId, false);
+        }
+      } catch {
+        setLocationConsented(profileId, false);
+      }
+    };
+    const handle = location.watch(
+      (point) => {
+        const now = Date.now();
+        if (now - lastSavedAt < 30_000) return;
+        lastSavedAt = now;
+        setHeartbeat(profileId, point);
+        if (cloudProfileId) {
+          void api<{ consent_version: number }>("/care-location", {
+            method: "POST",
+            body: JSON.stringify({
+              communicator_id: cloudProfileId,
+              consented: true,
+              latitude: point.latitude,
+              longitude: point.longitude,
+              consent_version: consentVersion,
+            }),
+          }).then((result) => setConsentVersion(profileId, result.consent_version))
+            .catch((error: unknown) => {
+              setLocationError(profileId, error instanceof Error ? error.message : "Location could not be shared.");
+              void reconcileConsent();
+            });
+        }
+      },
+      (error) => {
+        setLocationConsented(profileId, false);
+        setLocationError(profileId, error);
+        if (cloudProfileId) {
+          void api<{ consent_version: number }>("/care-location", {
+            method: "POST",
+            body: JSON.stringify({
+              communicator_id: cloudProfileId,
+              consented: false,
+              consent_version: consentVersion,
+            }),
+          }).then((result) => setConsentVersion(profileId, result.consent_version)).catch(() => {
+            void reconcileConsent();
+          });
+        }
+      },
+    );
+    return () => handle.stop();
+  }, [profileId, cloudProfileId, consented, consentVersion, canTrackLocation, setHeartbeat, setLocationConsented, setLocationError, setConsentVersion]);
+
+  return null;
 }
 
 export function AppShell() {
@@ -37,8 +125,10 @@ export function AppShell() {
   const customCount = useCustomCards((s) => s.cards.length);
   const { steps, done } = useRoutine();
   const activeProfile = useProfiles((s) => s.profiles.find((p) => p.id === s.activeId));
+  const focusLocked = useFocusLock((s) => s.locked);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [topSearch, setTopSearch] = useState("");
+  const [unlockOpen, setUnlockOpen] = useState(false);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -81,6 +171,12 @@ export function AppShell() {
     },
   ];
 
+  const visibleGroups = focusLocked
+    ? groups
+        .map((group) => ({ ...group, items: group.items.filter((item) => FOCUS_ROUTES.includes(item.to as (typeof FOCUS_ROUTES)[number])) }))
+        .filter((group) => group.items.length > 0)
+    : groups;
+
   const submitTopSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = topSearch.trim();
@@ -112,7 +208,11 @@ export function AppShell() {
 
       {/* Active communicator switcher */}
       <div className="px-4 pb-2">
-        <Link
+        {focusLocked ? (
+          <div className="rounded-2xl border border-amber/40 bg-amber/15 px-3 py-3 text-sm font-bold" role="status">
+            🔒 {t("focusModeOn")}
+          </div>
+        ) : <Link
           to="/caregiver"
           className="flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 transition hover:border-royal/40 hover:bg-white"
         >
@@ -128,12 +228,12 @@ export function AppShell() {
           <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-bold text-royal shadow-2xs ring-1 ring-slate-200/70">
             {lang === "ur" ? "اردو" : "EN"}
           </span>
-        </Link>
+        </Link>}
       </div>
 
       {/* Feature navigation groups */}
       <nav aria-label="Workspace features" className="flex-1 space-y-5 overflow-y-auto px-3.5 py-3">
-        {groups.map((g) => (
+        {visibleGroups.map((g) => (
           <div key={g.titleKey}>
             <p className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               {t(g.titleKey)}
@@ -174,7 +274,9 @@ export function AppShell() {
 
       {/* Support & Account Footer (matches SaaSly sidebar footer) */}
       <div className="border-t border-slate-100 p-4">
-        {user ? (
+        {focusLocked ? (
+          <Button full variant="secondary" onClick={() => setUnlockOpen(true)}>{t("focusUnlock")}</Button>
+        ) : user ? (
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3">
             <div className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-royal text-xs font-bold text-white">
@@ -236,6 +338,14 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh bg-[#f5f8fc] text-ink">
+      <LocationTracker
+        profileId={activeProfile?.id ?? null}
+        canTrackLocation={
+          !activeProfile?.ownerId ||
+          activeProfile.isOwner === true ||
+          activeProfile.careRole === "nurse_caregiver"
+        }
+      />
       {/* Desktop persistent left sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-e border-slate-200/80 bg-white lg:block">
         {renderSidebarContent()}
@@ -266,7 +376,7 @@ export function AppShell() {
                 ☰
               </button>
 
-              <form onSubmit={submitTopSearch} className="relative w-full max-w-md">
+              {!focusLocked && <form onSubmit={submitTopSearch} className="relative w-full max-w-md">
                 <span className="pointer-events-none absolute inset-y-0 start-3.5 flex items-center text-slate-400">
                   <IconSearch width={16} height={16} />
                 </span>
@@ -278,7 +388,7 @@ export function AppShell() {
                   aria-label={t("searchCards")}
                   className="h-10 w-full rounded-xl border border-slate-200/90 bg-slate-50/80 ps-10 pe-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-royal focus:bg-white focus:outline-none"
                 />
-              </form>
+              </form>}
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -289,15 +399,17 @@ export function AppShell() {
                 <IconEmergency width={16} height={16} />
                 <span>{t("emergency")}</span>
               </NavLink>
-              <button
+              {!focusLocked && <button
                 type="button"
                 onClick={() => set({ lang: lang === "en" ? "ur" : "en" })}
                 className="min-h-10 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-royal sm:text-sm"
                 aria-label={t("language")}
               >
                 {lang === "en" ? "اردو" : "English"}
-              </button>
-              {!user ? (
+              </button>}
+              {focusLocked ? (
+                <Button size="sm" onClick={() => setUnlockOpen(true)}>{t("focusUnlock")}</Button>
+              ) : !user ? (
                 <Link
                   to="/login"
                   className="hidden min-h-10 items-center rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-slate-800 sm:inline-flex sm:text-sm"
@@ -330,12 +442,20 @@ export function AppShell() {
           className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
         >
           <ul className="flex">
-            {[
-              { to: "/dashboard", key: "dashboard" as TKey, icon: <IconDashboard /> },
-              { to: "/board", key: "board" as TKey, icon: <IconTalk /> },
-              { to: "/feelings", key: "feelings" as TKey, icon: <IconFeelings /> },
-              { to: "/routine", key: "routine" as TKey, icon: <IconRoutine /> },
-            ].map((n) => (
+            {(focusLocked
+              ? [
+                  { to: "/board", key: "board" as TKey, icon: <IconTalk /> },
+                  { to: "/feelings", key: "feelings" as TKey, icon: <IconFeelings /> },
+                  { to: "/routine", key: "routine" as TKey, icon: <IconRoutine /> },
+                  { to: "/emergency", key: "emergency" as TKey, icon: <IconEmergency /> },
+                ]
+              : [
+                  { to: "/dashboard", key: "dashboard" as TKey, icon: <IconDashboard /> },
+                  { to: "/board", key: "board" as TKey, icon: <IconTalk /> },
+                  { to: "/feelings", key: "feelings" as TKey, icon: <IconFeelings /> },
+                  { to: "/routine", key: "routine" as TKey, icon: <IconRoutine /> },
+                ]
+            ).map((n) => (
               <li key={n.to} className="flex-1">
                 <NavLink
                   to={n.to}
@@ -350,7 +470,7 @@ export function AppShell() {
                 </NavLink>
               </li>
             ))}
-            <li className="flex-1">
+            {!focusLocked && <li className="flex-1">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -361,10 +481,11 @@ export function AppShell() {
                 </span>
                 <span>{t("menu")}</span>
               </button>
-            </li>
+            </li>}
           </ul>
         </nav>
       </div>
+      {unlockOpen && <FocusLockModal onClose={() => setUnlockOpen(false)} />}
     </div>
   );
 }
