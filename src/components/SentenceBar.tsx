@@ -10,16 +10,12 @@ export function SentenceBar() {
   const t = useT();
   const lang = useSettings((s) => s.lang);
   const { cards, removeLast, removeAt, clear } = useSentence();
-  const savePhrase = useActivity((s) => s.savePhrase);
+  const saveSentence = useActivity((s) => s.saveSentence);
   const text = compose(cards, lang);
 
   const handleSave = () => {
     if (!cards.length) return;
-    savePhrase({
-      en: compose(cards, "en"),
-      ur: compose(cards, "ur"),
-      emoji: cards[0]?.emoji ?? "💬",
-    });
+    saveSentence(cards);
   };
 
   return (
