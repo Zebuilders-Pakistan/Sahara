@@ -12,7 +12,7 @@ import { useSettings } from "@/store/settings";
 export function Voice() {
   const t = useT();
   const nav = useNavigate();
-  const { lang, rate } = useSettings();
+  const { lang, rate, speakConfirmation } = useSettings();
   const { cards, addMany, clear, removeLast } = useSentence();
 
   const [listening, setListening] = useState(false);
@@ -40,18 +40,27 @@ export function Voice() {
         break;
 
       case "phrase":
-        addMany(cmd.cards);
-        setPendingCards(cmd.cards);
-        break;
+  addMany(cmd.cards);
+
+  if (speakConfirmation) {
+    setPendingCards(cmd.cards);
+  } else {
+    speakCards(cmd.cards);
+  }
+  break;
 
       case "speak":
-      case "repeat":
-        if (cards.length > 0) {
-          setPendingCards(cards);
-        } else {
-          setMsg(t("notUnderstood"));
-        }
-        break;
+case "repeat":
+  if (cards.length > 0) {
+    if (speakConfirmation) {
+      setPendingCards(cards);
+    } else {
+      speakCards(cards);
+    }
+  } else {
+    setMsg(t("notUnderstood"));
+  }
+  break;
 
       case "clear":
         setPendingCards(null);
