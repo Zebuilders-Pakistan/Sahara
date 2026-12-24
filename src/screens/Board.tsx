@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { speech } from "@/adapters";
@@ -15,7 +16,7 @@ import { useSettings } from "@/store/settings";
 
 export function Board() {
   const t = useT();
-  const { lang, rate } = useSettings();
+  const { lang, rate, gridDensity, dualLanguage, set } = useSettings();
   const add = useSentence((s) => s.add);
   const custom = useCustomCards((s) => s.cards);
   const { savedPhrases, removeSavedPhrase } = useActivity();
@@ -36,38 +37,96 @@ export function Board() {
 
   const allCards = [...starterCards, ...custom];
   const q = query.trim().toLowerCase();
+
   const cards = allCards.filter((c) => {
     if (q) return c.en.toLowerCase().includes(q) || c.ur.includes(q);
     return cat === "all" ? true : c.category === cat;
   });
 
+  const gridClass =
+    gridDensity === "beginner"
+      ? "grid-cols-2 sm:grid-cols-3"
+      : gridDensity === "everyday"
+        ? "grid-cols-3 sm:grid-cols-4"
+        : "grid-cols-4 sm:grid-cols-6";
+
   return (
     <div className="space-y-4">
       <SentenceBar />
 
+      <section
+        aria-label={t("boardLayout")}
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-2"
+      >
+        <span className="px-2 text-sm font-bold text-ink/60">
+          {t("gridDensity")}
+        </span>
+
+        {(["beginner", "everyday", "full"] as const).map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            aria-pressed={gridDensity === preset}
+            onClick={() => set({ gridDensity: preset })}
+            className={`min-h-12 min-w-12 rounded-xl border-2 px-4 text-sm font-bold transition ${
+              gridDensity === preset
+                ? "border-teal bg-teal text-white shadow-xs"
+                : "border-line bg-white text-ink hover:border-teal/50"
+            }`}
+          >
+            {t(
+              preset === "beginner"
+                ? "beginner"
+                : preset === "everyday"
+                  ? "everyday"
+                  : "full",
+            )}
+          </button>
+        ))}
+
+        <button
+          type="button"
+          aria-pressed={dualLanguage}
+          onClick={() => set({ dualLanguage: !dualLanguage })}
+          className={`min-h-12 rounded-xl border-2 px-4 text-sm font-bold transition ${
+            dualLanguage
+              ? "border-royal bg-royal text-white"
+              : "border-line bg-white text-ink hover:border-royal/50"
+          }`}
+        >
+          {t("dualLanguage")}: {dualLanguage ? "ON" : "OFF"}
+        </button>
+      </section>
       {noUrdu && <Notice tone="warning">{t("noUrduVoice")}</Notice>}
 
-      {/* Saved / Quick phrases bar */}
       {savedPhrases.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-ink/50">★</span>
+          <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-ink/50">
+            ★
+          </span>
+
           {savedPhrases.map((p) => {
             const label = lang === "ur" ? p.ur : p.en;
+
             return (
-              <div key={p.id} className="inline-flex shrink-0 items-center rounded-full border border-line bg-white shadow-2xs">
+              <div
+                key={p.id}
+                className="inline-flex shrink-0 items-center rounded-full border border-line bg-white shadow-2xs"
+              >
                 <button
                   type="button"
                   onClick={() => speakText(label, lang, rate)}
-                  className="inline-flex min-h-9 items-center gap-1.5 ps-3 pe-2 text-xs font-bold text-ink hover:text-teal"
+                  className="inline-flex min-h-12 items-center gap-1.5 ps-3 pe-2 text-xs font-bold text-ink hover:text-teal"
                 >
                   <span aria-hidden>{p.emoji}</span>
                   <span>{label}</span>
                 </button>
+
                 <button
                   type="button"
                   aria-label={`${t("remove")}: ${label}`}
                   onClick={() => removeSavedPhrase(p.id)}
-                  className="pe-2.5 ps-1 text-xs font-bold text-ink/40 hover:text-coral"
+                  className="min-h-12 min-w-12 pe-2.5 ps-1 text-xs font-bold text-ink/40 hover:text-coral"
                 >
                   ×
                 </button>
@@ -77,7 +136,6 @@ export function Board() {
         </div>
       )}
 
-      {/* Search + Category Tabs */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div role="tablist" className="flex gap-2 overflow-x-auto pb-1">
           {categories.map((c) => (
@@ -90,8 +148,10 @@ export function Board() {
                 setCat(c.id);
                 setQuery("");
               }}
-              className={`min-h-11 shrink-0 rounded-full border-2 px-4 py-2 text-sm font-bold transition sm:text-base ${
-                !q && cat === c.id ? "border-teal bg-teal text-white shadow-xs" : "border-line bg-white hover:border-teal/50"
+              className={`min-h-12 shrink-0 rounded-full border-2 px-4 py-2 text-sm font-bold transition sm:text-base ${
+                !q && cat === c.id
+                  ? "border-teal bg-teal text-white shadow-xs"
+                  : "border-line bg-white hover:border-teal/50"
               }`}
             >
               {c.emoji} {lang === "ur" ? c.ur : c.en}
@@ -105,17 +165,18 @@ export function Board() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("searchCards")}
           aria-label={t("searchCards")}
-          className="min-h-11 w-full rounded-full border-2 border-line bg-white px-4 py-2 text-sm font-bold focus:border-teal sm:w-56"
+          className="min-h-12 w-full rounded-full border-2 border-line bg-white px-4 py-2 text-sm font-bold focus:border-teal sm:w-56"
         />
       </div>
 
-      {/* Cards Grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+      <div className={`grid gap-3 ${gridClass}`}>
         {cards.map((c) => (
           <CardButton
             key={c.id}
             card={c}
             lang={lang}
+            large={gridDensity === "beginner"}
+            dualLanguage={dualLanguage}
             onClick={(card) => {
               add(card);
               speakText(lang === "ur" ? card.spokenUr ?? card.ur : card.spokenEn ?? card.en, lang, rate, card.audio?.[lang]);
