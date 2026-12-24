@@ -17,6 +17,7 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.0.0",
     "@fontsource/noto-naskh-arabic": "^5.0.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
     "@neondatabase/serverless": "^1.0.0",
     "bcryptjs": "^3.0.0",
     "jose": "^5.9.0",
