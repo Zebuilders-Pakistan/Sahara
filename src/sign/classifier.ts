@@ -89,12 +89,13 @@ export class PSLClassifier {
       return this.smoother.push(null);
     }
 
-    const rawPrediction: SignPrediction | null = null;
+    const rawPrediction = null as SignPrediction | null;
     if (!rawPrediction || rawPrediction.confidence < this.threshold) {
       return this.smoother.push(null);
     }
 
     return this.smoother.push(rawPrediction);
+   
   }
 
   reset(): void {
