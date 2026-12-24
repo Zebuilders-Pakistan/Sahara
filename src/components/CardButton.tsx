@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Card, Lang } from "@/logic/types";
 
 export function cardColor(c: Card): string {
@@ -26,6 +27,8 @@ interface Props {
 
 export function CardButton({ card, lang, onClick, small }: Props) {
   const label = lang === "ur" ? card.ur : card.en;
+  const [failedSymbolUrl, setFailedSymbolUrl] = useState<string | null>(null);
+  const showSymbol = card.symbolUrl && failedSymbolUrl !== card.symbolUrl;
   return (
     <button
       type="button"
@@ -37,6 +40,13 @@ export function CardButton({ card, lang, onClick, small }: Props) {
     >
       {card.imageData ? (
         <img src={card.imageData} alt="" className={small ? "h-10 w-10 rounded object-cover" : "h-14 w-14 rounded object-cover"} />
+      ) : showSymbol ? (
+        <img
+          src={card.symbolUrl}
+          alt=""
+          onError={() => setFailedSymbolUrl(card.symbolUrl ?? null)}
+          className={small ? "h-10 w-10 rounded object-contain" : "h-14 w-14 rounded object-contain"}
+        />
       ) : (
         <span aria-hidden className={small ? "text-3xl" : "text-5xl"}>
           {card.emoji}

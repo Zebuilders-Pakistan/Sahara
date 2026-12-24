@@ -28,6 +28,8 @@ export interface Card {
   audio?: { en?: string; ur?: string };
   /** Caregiver-made cards: compressed photo as data URL */
   imageData?: string;
+  /** Optional open-source AAC symbol URL */
+  symbolUrl?: string;
   custom?: boolean;
 }
 
