@@ -1,83 +1,98 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { camera } from "@/adapters";
+import { Badge, Button, Notice, PageHeader, Panel } from "@/components/ui";
+import { useT } from "@/i18n";
+import { speakText } from "@/lib/speak";
+import { useSettings } from "@/store/settings";
 import {
-  initHandLandmarker,
   detectHandLandmarks,
-  drawLandmarksOnCanvas,
   disposeHandLandmarker,
+  drawLandmarksOnCanvas,
+  initHandLandmarker,
 } from "../sign/landmarks";
 
-type CameraStatus = "loading" | "active" | "permission-denied" | "error";
+const pslStarterSigns = [
+  { id: "salam", emoji: "👋", en: "Assalam-o-Alaikum", ur: "السلام علیکم", cueEn: "Right hand raised gently to forehead", cueUr: "دایاں ہاتھ پیشانی کی طرف اٹھائیں" },
+  { id: "water", emoji: "💧", en: "I need water", ur: "مجھے پانی چاہیے", cueEn: "Index finger taps near chin / mouth", cueUr: "شہادت کی انگلی ہونٹوں کے قریب لائیں" },
+  { id: "food", emoji: "🍛", en: "I want food", ur: "مجھے کھانا چاہیے", cueEn: "Fingertips brought together to mouth", cueUr: "انگلیاں ملا کر منہ کی طرف لائیں" },
+  { id: "help", emoji: "🆘", en: "Please help me", ur: "براہِ کرم میری مدد کریں", cueEn: "Thumbs-up hand lifted on open palm", cueUr: "کھلی ہتھیلی پر دوسرا ہاتھ اوپر اٹھائیں" },
+  { id: "thanks", emoji: "💛", en: "Thank you", ur: "شکریہ", cueEn: "Flat hand moves forward from chin", cueUr: "ہاتھ ٹھوڑی سے آگے کی طرف بڑھائیں" },
+  { id: "yes", emoji: "✅", en: "Yes", ur: "ہاں", cueEn: "Fist nods up and down", cueUr: "بند مٹھی کو اوپر نیچے ہلائیں" },
+  { id: "no", emoji: "❌", en: "No", ur: "نہیں", cueEn: "Index & middle finger tap thumb", cueUr: "انگلیوں سے نفی کا اشارہ کریں" },
+  { id: "pain", emoji: "🤕", en: "I am in pain", ur: "مجھے درد ہو رہا ہے", cueEn: "Both index fingers point toward each other", cueUr: "دونوں شہادت کی انگلیاں آمنے سامنے کریں" },
+];
 
-interface SignProps {
-  language?: "en" | "ur";
-}
-
-export const SignScreen: React.FC<SignProps> = ({ language = "en" }) => {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
+export function Sign() {
+  const t = useT();
+  const { lang, rate } = useSettings();
+  const video = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stream = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastTimestampRef = useRef<number>(-1);
 
-  const [status, setStatus] = useState<CameraStatus>("loading");
-  const [handsCount, setHandsCount] = useState<number>(0);
-  const [isMirrored, setIsMirrored] = useState<boolean>(true);
-  const [errorDetail, setErrorDetail] = useState<string>("");
+  const [on, setOn] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [handsCount, setHandsCount] = useState(0);
+  const [isMirrored, setIsMirrored] = useState(true);
+  const isMirroredRef = useRef(isMirrored);
+  isMirroredRef.current = isMirrored;
 
-  const isUrdu = language === "ur";
+  const isUr = lang === "ur";
 
-  const stopResources = useCallback(() => {
+  const stop = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+    if (stream.current) {
+      camera.close(stream.current);
+      stream.current = null;
     }
     disposeHandLandmarker();
+
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    setOn(false);
+    setLoading(false);
+    setHandsCount(0);
   }, []);
 
-  const startCameraAndTracking = useCallback(async () => {
-    stopResources();
-    setStatus("loading");
-    setErrorDetail("");
+  useEffect(() => stop, [stop]);
+
+  const start = async () => {
+    if (!camera.isSupported()) return setError(t("cameraUnsupported"));
+    setError("");
+    setLoading(true);
     setHandsCount(0);
 
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error(
-          isUrdu
-            ? "آپ کا براؤزر کیمرہ سپورٹ نہیں کرتا۔"
-            : "Your browser does not support camera access."
-        );
-      }
-
-      const [landmarker, stream] = await Promise.all([
+      const [landmarker, mediaStream] = await Promise.all([
         initHandLandmarker(),
-        navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: "user",
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-          },
-          audio: false,
-        }),
+        camera.open(),
       ]);
 
-      streamRef.current = stream;
+      stream.current = mediaStream;
+      const videoEl = video.current;
+      if (!videoEl) {
+        stop();
+        return;
+      }
 
-      const video = videoRef.current;
-      if (!video) return;
-
-      video.srcObject = stream;
-      await video.play();
-      setStatus("active");
+      videoEl.srcObject = mediaStream;
+      await videoEl.play();
+      setOn(true);
+      setLoading(false);
 
       const loop = () => {
-        const currentVideo = videoRef.current;
+        const currentVideo = video.current;
         const canvas = canvasRef.current;
-        if (!currentVideo || !canvas) return;
+        if (!currentVideo || !canvas || !stream.current) return;
 
         const ctx = canvas.getContext("2d");
         if (ctx && currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0) {
@@ -89,7 +104,6 @@ export const SignScreen: React.FC<SignProps> = ({ language = "en" }) => {
             canvas.height = currentVideo.videoHeight;
           }
 
-          // MediaPipe requires strictly increasing timestamps
           const now = performance.now();
           const timestamp =
             now <= lastTimestampRef.current
@@ -107,7 +121,7 @@ export const SignScreen: React.FC<SignProps> = ({ language = "en" }) => {
             landmarks,
             canvas.width,
             canvas.height,
-            isMirrored
+            isMirroredRef.current
           );
           setHandsCount(landmarks.length);
         }
@@ -116,126 +130,176 @@ export const SignScreen: React.FC<SignProps> = ({ language = "en" }) => {
       };
 
       rafRef.current = requestAnimationFrame(loop);
-    } catch (err) {
-      stopResources();
-      const name = err instanceof Error ? err.name : "";
-      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-        setStatus("permission-denied");
-        setErrorDetail(
-          isUrdu
-            ? "کیمرے کی اجازت مسترد کر دی گئی۔ براہ کرم براؤزر سیٹنگز سے کیمرہ آن کریں۔"
-            : "Camera permission was denied. Please enable camera access in your browser settings."
-        );
-      } else {
-        setStatus("error");
-        setErrorDetail(
-          isUrdu
-            ? "کیمرہ یا ہینڈ ٹریکنگ شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
-            : err instanceof Error
-            ? err.message
-            : "Could not start camera or hand tracking."
-        );
-      }
+    } catch {
+      stop();
+      setError(t("cameraUnsupported"));
     }
-  }, [isMirrored, isUrdu, stopResources]);
-
-  useEffect(() => {
-    startCameraAndTracking();
-    return () => {
-      stopResources();
-    };
-  }, [startCameraAndTracking, stopResources]);
+  };
 
   return (
-    <main
-      dir={isUrdu ? "rtl" : "ltr"}
-      className="flex flex-col items-center gap-4 p-4 max-w-2xl mx-auto"
-    >
-      <header className="text-center space-y-1">
-        <h1 className="text-2xl font-bold text-slate-900">
-          {isUrdu ? "اشاروں کی زبان (PSL)" : "Sign Language Mode (PSL)"}
-        </h1>
-        <p className="text-sm text-slate-600">
-          {isUrdu
-            ? "آپ کی ویڈیو کبھی بھی آپ کے فون سے باہر نہیں جاتی۔ سب کچھ اسی ڈیوائس پر چلتا ہے۔"
-            : "No video ever leaves your device. Hand tracking runs 100% locally."}
-        </p>
-      </header>
+    <div className="space-y-6 py-2">
+      <PageHeader
+        icon="🤟"
+        title={t("sign")}
+        subtitle={t("signNote")}
+        actions={<Badge tone="amber">PSL · Roadmap v1.5</Badge>}
+      />
 
-      {/* Camera Preview + Hand Landmarks Overlay */}
-      <div className="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden shadow-lg">
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          autoPlay
-          className={`w-full h-full object-cover ${
-            isMirrored ? "scale-x-[-1]" : ""
-          }`}
-        />
-        <canvas
-          ref={canvasRef}
-          aria-hidden="true"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-        />
-
-        {status === "loading" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/70 text-white text-lg font-medium">
-            {isUrdu
-              ? "کیمرہ اور ہینڈ ٹریکنگ لوڈ ہو رہی ہے..."
-              : "Loading camera & hand tracker..."}
+      <div className="grid gap-6 lg:grid-cols-[1.05fr_1.15fr]">
+        {/* Left Camera Preview Card */}
+        <Panel className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">
+              {isUr ? "کیمرہ پری ویو (ڈیوائس پر)" : "On-Device Camera Preview"}
+            </h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                on ? "bg-c-action text-ink" : "bg-mist text-ink/60"
+              }`}
+            >
+              {on
+                ? isUr
+                  ? "کیمرہ آن"
+                  : "Camera Live"
+                : loading
+                ? isUr
+                  ? "لوڈ ہو رہا ہے..."
+                  : "Loading..."
+                : isUr
+                ? "کیمرہ بند"
+                : "Standby"}
+            </span>
           </div>
-        )}
-      </div>
 
-      {/* Live Accessible Status Bar */}
-      <div
-        role="status"
-        aria-live="polite"
-        className="w-full p-3 rounded-xl bg-slate-100 text-center text-base font-medium text-slate-900"
-      >
-        {status === "permission-denied" || status === "error"
-          ? errorDetail
-          : status === "loading"
-          ? isUrdu
-            ? "تیار ہو رہا ہے..."
-            : "Initializing..."
-          : handsCount > 0
-          ? isUrdu
-            ? `${handsCount} ہاتھ شناخت ہو رہے ہیں`
-            : `${handsCount} hand(s) detected`
-          : isUrdu
-          ? "اپنا ہاتھ کیمرے کے سامنے واضح رکھیں"
-          : "Hold your hand clearly inside the camera frame"}
-      </div>
+          <div className="relative overflow-hidden rounded-2xl border border-line bg-ink/10">
+            <video
+              ref={video}
+              autoPlay
+              playsInline
+              muted
+              className={`aspect-4/3 w-full object-cover ${
+                isMirrored ? "scale-x-[-1]" : ""
+              }`}
+            />
+            <canvas
+              ref={canvasRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+            {!on && !loading && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
+                <span className="text-5xl" aria-hidden>
+                  📷
+                </span>
+                <p className="max-w-xs text-sm font-bold text-ink/70">
+                  {isUr
+                    ? "کیمرہ کھولیں تاکہ اشاروں کی پریکٹس کر سکیں۔ کوئی ویڈیو سرور پر نہیں جاتی۔"
+                    : "Open the camera to preview hand landmarks. Video never leaves your device."}
+                </p>
+              </div>
+            )}
+          </div>
 
-      {/* Accessible Controls (≥48px touch targets) */}
-      <div className="flex flex-wrap gap-3 w-full">
-        <button
-          type="button"
-          onClick={() => setIsMirrored((prev) => !prev)}
-          className="flex-1 min-h-[48px] px-4 rounded-xl border border-slate-300 bg-white text-slate-900 font-semibold"
-        >
-          {isMirrored
-            ? isUrdu
-              ? "مرر بند کریں"
-              : "Mirror: ON"
-            : isUrdu
-            ? "مرر آن کریں"
-            : "Mirror: OFF"}
-        </button>
+          {on && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl bg-mist/60 px-3 py-2 text-center text-sm font-bold text-ink"
+            >
+              {handsCount > 0
+                ? isUr
+                  ? `${handsCount} ہاتھ شناخت ہو رہے ہیں`
+                  : `${handsCount} hand(s) detected`
+                : isUr
+                ? "اپنا ہاتھ کیمرے کے سامنے واضح رکھیں"
+                : "Hold your hand clearly inside the camera frame"}
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={startCameraAndTracking}
-          className="flex-1 min-h-[48px] px-4 rounded-xl bg-emerald-700 text-white font-semibold"
-        >
-          {isUrdu ? "دوبارہ شروع کریں" : "Restart Camera"}
-        </button>
+          {error && <Notice tone="error">{error}</Notice>}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              full
+              size="lg"
+              variant={on ? "danger" : "primary"}
+              icon={on ? "⏹️" : "📷"}
+              onClick={on ? stop : start}
+            >
+              {on ? t("closeCamera") : t("openCamera")}
+            </Button>
+            {on && (
+              <Button
+                full
+                size="lg"
+                variant="secondary"
+                onClick={() => setIsMirrored((prev) => !prev)}
+              >
+                {isMirrored
+                  ? isUr
+                    ? "مرر: آن"
+                    : "Mirror: ON"
+                  : isUr
+                  ? "مرر: بند"
+                  : "Mirror: OFF"}
+              </Button>
+            )}
+          </div>
+
+          <p className="text-xs font-bold text-ink/60">
+            🔒{" "}
+            {isUr
+              ? "اصول 5: کیمرہ ویڈیو کبھی سرور پر اپ لوڈ نہیں ہوتی۔"
+              : "Privacy Rule #5: Camera video is processed locally and never uploaded."}
+          </p>
+        </Panel>
+
+        {/* Right PSL Starter Reference Deck */}
+        <Panel className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">
+              {isUr
+                ? "بنیادی پاکستانی اشارے (دبا کر آواز سنیں)"
+                : "Starter PSL Signs — Tap Any Card to Speak"}
+            </h2>
+            <p className="mt-1 text-xs text-ink/65">
+              {isUr
+                ? "ورژن 1.5 کے لیے منتخب بنیادی اشارے؛ کسی بھی کارڈ پر کلک کر کے جملہ سنیں۔"
+                : "Target vocabulary for the v1.5 MediaPipe + TensorFlow.js landmark model. Tap a sign to speak it aloud now."}
+            </p>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {pslStarterSigns.map((s) => {
+              const phrase = isUr ? s.ur : s.en;
+              const cue = isUr ? s.cueUr : s.cueEn;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => speakText(phrase, lang, rate)}
+                  className="flex min-h-16 items-start gap-3 rounded-2xl border border-line bg-mist/55 p-3 text-start transition hover:border-teal hover:bg-white active:scale-[0.99]"
+                >
+                  <span aria-hidden className="text-3xl leading-none">
+                    {s.emoji}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-ink">
+                      {phrase}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-ink/65">
+                      {cue}
+                    </span>
+                  </span>
+                  <span aria-hidden className="text-xs text-teal">
+                    🔊
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Panel>
       </div>
-    </main>
+    </div>
   );
-};
-
-export default SignScreen;
-export { SignScreen as Sign };
+}
