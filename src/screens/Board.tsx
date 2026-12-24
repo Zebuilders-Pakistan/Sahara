@@ -18,8 +18,6 @@ export function Board() {
   const t = useT();
   const { lang, rate } = useSettings();
   const add = useSentence((s) => s.add);
-  const clearSentence = useSentence((s) => s.clear);
-  const addMany = useSentence((s) => s.addMany);
   const custom = useCustomCards((s) => s.cards);
   const {
     favourites,
@@ -91,30 +89,30 @@ export function Board() {
             ★ {t("savedSentences")}
           </h2>
           <div className="mt-2 space-y-2">
-            {savedSentences.map((sentence) => (
-              <div key={sentence.id} className="flex min-h-12 items-center gap-2 rounded-2xl border border-line bg-mist/50 p-2">
-                <button
-                  type="button"
-                  aria-label={t("replaySavedSentence")}
-                  onClick={() => {
-                    clearSentence();
-                    addMany(sentence.cards);
-                    void speakCards(sentence.cards);
-                  }}
-                  className="min-h-12 flex-1 rounded-xl px-3 text-start text-base font-bold text-ink hover:bg-white"
-                >
-                  🔊 {compose(sentence.cards, lang)}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("deleteSavedSentence")}
-                  onClick={() => removeSavedSentence(sentence.id)}
-                  className="min-h-12 min-w-12 rounded-xl border-2 border-line text-xl font-bold text-coral hover:border-coral"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
+            {savedSentences.map((sentence) => {
+              const sentenceText = compose(sentence.cards, lang);
+
+              return (
+                <div key={sentence.id} className="flex min-h-12 items-center gap-2 rounded-2xl border border-line bg-mist/50 p-2">
+                  <button
+                    type="button"
+                    aria-label={`${t("replaySavedSentence")}: ${sentenceText}`}
+                    onClick={() => void speakCards(sentence.cards)}
+                    className="min-h-12 flex-1 rounded-xl px-3 text-start text-base font-bold text-ink hover:bg-white"
+                  >
+                    🔊 {sentenceText}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${t("deleteSavedSentence")}: ${sentenceText}`}
+                    onClick={() => removeSavedSentence(sentence.id)}
+                    className="min-h-12 min-w-12 rounded-xl border-2 border-line text-xl font-bold text-coral hover:border-coral"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -187,6 +185,8 @@ export function Board() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
         {cards.map((c) => {
           const isFavourite = favourites.includes(c.id);
+          const cardLabel = lang === "ur" ? c.ur : c.en;
+
           return (
             <div key={c.id} className="relative">
               <CardButton
@@ -199,7 +199,7 @@ export function Board() {
               />
               <button
                 type="button"
-                aria-label={isFavourite ? t("removeFavourite") : t("addFavourite")}
+                aria-label={`${isFavourite ? t("removeFavourite") : t("addFavourite")}: ${cardLabel}`}
                 aria-pressed={isFavourite}
                 onClick={() => toggleFavourite(c.id)}
                 className={`absolute end-1 top-1 z-[1] flex min-h-12 min-w-12 items-center justify-center rounded-full border-2 text-xl shadow-sm transition active:scale-95 ${
