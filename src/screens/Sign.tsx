@@ -238,3 +238,4 @@ export const SignScreen: React.FC<SignProps> = ({ language = "en" }) => {
 };
 
 export default SignScreen;
+export { SignScreen as Sign };
