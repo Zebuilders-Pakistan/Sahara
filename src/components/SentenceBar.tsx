@@ -12,6 +12,7 @@ export function SentenceBar() {
   const lang = useSettings((s) => s.lang);
   const dualLanguage = useSettings((s) => s.dualLanguage);
   const { cards, removeLast, removeAt, clear } = useSentence();
+  const saveSentence = useActivity((s) => s.saveSentence);
   const savePhrase = useActivity((s) => s.savePhrase);
   const text = compose(cards, lang);
   const [fullScreen, setFullScreen] = useState(false);
@@ -29,6 +30,7 @@ export function SentenceBar() {
 
   const handleSave = () => {
     if (!cards.length) return;
+    saveSentence(cards);
     savePhrase({
       en: compose(cards, "en"),
       ur: compose(cards, "ur"),

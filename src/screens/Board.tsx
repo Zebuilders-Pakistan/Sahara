@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { speech } from "@/adapters";
@@ -7,8 +6,9 @@ import { SentenceBar } from "@/components/SentenceBar";
 import { Notice } from "@/components/ui";
 import { categories, starterCards } from "@/data/starterCards";
 import { useT } from "@/i18n";
+import { compose } from "@/logic/sentence";
 import type { CategoryId } from "@/logic/types";
-import { speakText } from "@/lib/speak";
+import { speakCards, speakText } from "@/lib/speak";
 import { useActivity } from "@/store/activity";
 import { useCustomCards } from "@/store/customCards";
 import { useSentence } from "@/store/sentence";
@@ -19,7 +19,14 @@ export function Board() {
   const { lang, rate, gridDensity, dualLanguage, set } = useSettings();
   const add = useSentence((s) => s.add);
   const custom = useCustomCards((s) => s.cards);
-  const { savedPhrases, removeSavedPhrase } = useActivity();
+  const {
+    favourites,
+    savedPhrases,
+    savedSentences,
+    toggleFavourite,
+    removeSavedPhrase,
+    removeSavedSentence,
+  } = useActivity();
   const [searchParams] = useSearchParams();
   const [cat, setCat] = useState<CategoryId | "all">("core");
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
@@ -48,7 +55,9 @@ export function Board() {
       ? "grid-cols-2 sm:grid-cols-3"
       : gridDensity === "everyday"
         ? "grid-cols-3 sm:grid-cols-4"
-        : "grid-cols-4 sm:grid-cols-6";
+        : "grid-cols-3 sm:grid-cols-4 xl:grid-cols-6";
+
+  const favouriteCards = allCards.filter((card) => favourites.includes(card.id));
 
   return (
     <div className="space-y-4">
@@ -97,8 +106,75 @@ export function Board() {
           {t("dualLanguage")}: {dualLanguage ? "ON" : "OFF"}
         </button>
       </section>
+
       {noUrdu && <Notice tone="warning">{t("noUrduVoice")}</Notice>}
 
+      {/* Pinned Favourite Cards Section */}
+      <section aria-labelledby="favourites-heading" className="rounded-3xl border border-line bg-white p-3.5 shadow-sm">
+        <h2 id="favourites-heading" className="px-1 text-sm font-bold uppercase tracking-wider text-ink/60">
+          ★ {t("favourites")}
+        </h2>
+        {favouriteCards.length === 0 ? (
+          <p className="mt-1.5 px-1 text-sm font-bold text-ink/55">{t("noFavourites")}</p>
+        ) : (
+          <div className={`mt-2.5 grid gap-3 ${gridClass}`}>
+            {favouriteCards.map((card) => (
+              <CardButton
+                key={card.id}
+                card={card}
+                lang={lang}
+                large={gridDensity === "beginner"}
+                dualLanguage={dualLanguage}
+                onClick={(selected) => {
+                  add(selected);
+                  speakText(
+                    lang === "ur" ? selected.spokenUr ?? selected.ur : selected.spokenEn ?? selected.en,
+                    lang,
+                    rate,
+                    selected.audio?.[lang],
+                  );
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Saved Multi-Card Sentences Section */}
+      {savedSentences.length > 0 && (
+        <section aria-labelledby="saved-sentences-heading" className="rounded-3xl border border-line bg-white p-3.5 shadow-sm">
+          <h2 id="saved-sentences-heading" className="px-1 text-sm font-bold uppercase tracking-wider text-ink/60">
+            ★ {t("savedSentences")}
+          </h2>
+          <div className="mt-2 space-y-2">
+            {savedSentences.map((sentence) => {
+              const sentenceText = compose(sentence.cards, lang);
+              return (
+                <div key={sentence.id} className="flex min-h-12 items-center gap-2 rounded-2xl border border-line bg-mist/50 p-2">
+                  <button
+                    type="button"
+                    aria-label={`${t("replaySavedSentence")}: ${sentenceText}`}
+                    onClick={() => void speakCards(sentence.cards)}
+                    className="min-h-12 flex-1 rounded-xl px-3 text-start text-base font-bold text-ink hover:bg-white"
+                  >
+                    🔊 {sentenceText}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${t("deleteSavedSentence")}: ${sentenceText}`}
+                    onClick={() => removeSavedSentence(sentence.id)}
+                    className="min-h-12 min-w-12 rounded-xl border-2 border-line text-xl font-bold text-coral hover:border-coral"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Quick Saved Phrases Strip */}
       {savedPhrases.length > 0 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-ink/50">
@@ -136,6 +212,7 @@ export function Board() {
         </div>
       )}
 
+      {/* Category Tabs & Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div role="tablist" className="flex gap-2 overflow-x-auto pb-1">
           {categories.map((c) => (
@@ -169,20 +246,38 @@ export function Board() {
         />
       </div>
 
+      {/* Main Cards Grid with Favourite Star Toggle */}
       <div className={`grid gap-3 ${gridClass}`}>
-        {cards.map((c) => (
-          <CardButton
-            key={c.id}
-            card={c}
-            lang={lang}
-            large={gridDensity === "beginner"}
-            dualLanguage={dualLanguage}
-            onClick={(card) => {
-              add(card);
-              speakText(lang === "ur" ? card.spokenUr ?? card.ur : card.spokenEn ?? card.en, lang, rate, card.audio?.[lang]);
-            }}
-          />
-        ))}
+        {cards.map((c) => {
+          const isFavourite = favourites.includes(c.id);
+          const cardLabel = lang === "ur" ? c.ur : c.en;
+
+          return (
+            <div key={c.id} className="relative">
+              <CardButton
+                card={c}
+                lang={lang}
+                large={gridDensity === "beginner"}
+                dualLanguage={dualLanguage}
+                onClick={(card) => {
+                  add(card);
+                  speakText(lang === "ur" ? card.spokenUr ?? card.ur : card.spokenEn ?? card.en, lang, rate, card.audio?.[lang]);
+                }}
+              />
+              <button
+                type="button"
+                aria-label={`${isFavourite ? t("removeFavourite") : t("addFavourite")}: ${cardLabel}`}
+                aria-pressed={isFavourite}
+                onClick={() => toggleFavourite(c.id)}
+                className={`absolute end-1.5 top-1.5 z-[1] flex min-h-11 min-w-11 items-center justify-center rounded-full border-2 text-lg shadow-xs transition active:scale-95 ${
+                  isFavourite ? "border-amber bg-amber text-ink" : "border-line bg-white/90 text-ink/45 hover:border-amber"
+                }`}
+              >
+                <span aria-hidden>{isFavourite ? "★" : "☆"}</span>
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
