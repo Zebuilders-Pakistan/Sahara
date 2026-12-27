@@ -284,7 +284,7 @@ export function AppShell() {
             <div className="flex shrink-0 items-center gap-2">
               <NavLink
                 to="/emergency"
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-red-50 px-3.5 py-2 text-xs font-bold text-coral ring-1 ring-coral/25 transition hover:bg-coral hover:text-white active:scale-95 sm:text-sm"
+                className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-red-50 px-3.5 py-2 text-xs font-bold text-coral ring-1 ring-coral/25 transition hover:bg-coral hover:text-white active:scale-95 sm:text-sm"
               >
                 <IconEmergency width={16} height={16} />
                 <span>{t("emergency")}</span>

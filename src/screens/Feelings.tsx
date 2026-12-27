@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CardButton } from "@/components/CardButton";
-import { PageHeader, Panel, Section } from "@/components/ui";
+import { PageHeader, Section } from "@/components/ui";
 import { starterCards } from "@/data/starterCards";
 import { useT } from "@/i18n";
 import type { Card } from "@/logic/types";
@@ -41,18 +41,22 @@ export function Feelings() {
       />
 
       {lastSpoken && (
-        <Panel className="flex items-center justify-between gap-3 border-teal bg-c-feel/35">
-          <p className="text-xl font-bold" aria-live="polite">
+        <div
+          role="alert"
+          dir={isUr ? "rtl" : "ltr"}
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-4 border-ink bg-ink p-4 text-white"
+        >
+          <p className="min-w-0 flex-1 text-3xl font-extrabold leading-snug sm:text-5xl" aria-live="polite">
             {lastSpoken}
           </p>
           <button
             type="button"
             onClick={() => speakText(lastSpoken.replace(/^[^\s]+\s/, ""), lang, rate)}
-            className="min-h-11 rounded-xl bg-amber px-4 py-2 text-sm font-bold text-ink"
+            className="min-h-12 rounded-xl bg-amber px-5 py-3 text-base font-extrabold text-ink"
           >
             🔊 {t("repeat")}
           </button>
-        </Panel>
+        </div>
       )}
 
       <Section title={isUr ? "میں کیسا محسوس کر رہا/رہی ہوں" : "How I am feeling"}>

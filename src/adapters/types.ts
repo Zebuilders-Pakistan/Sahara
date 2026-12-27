@@ -18,6 +18,11 @@ export interface SpeechAdapter {
   hasVoice(lang: Lang): Promise<boolean>;
 }
 
+export interface AlarmAdapter {
+  start(): Promise<void>;
+  stop(): void;
+}
+
 export interface ListenHandle {
   stop(): void;
 }
