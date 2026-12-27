@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { camera } from "@/adapters";
 import { Badge, Button, Notice, PageHeader, Panel } from "@/components/ui";
 import { useT } from "@/i18n";
 import { speakText } from "@/lib/speak";
 import { useSettings } from "@/store/settings";
+import {
+  detectHandLandmarks,
+  disposeHandLandmarker,
+  drawLandmarksOnCanvas,
+  initHandLandmarker,
+} from "../sign/landmarks";
 
 const pslStarterSigns = [
   { id: "salam", emoji: "👋", en: "Assalam-o-Alaikum", ur: "السلام علیکم", cueEn: "Right hand raised gently to forehead", cueUr: "دایاں ہاتھ پیشانی کی طرف اٹھائیں" },
@@ -20,26 +26,112 @@ export function Sign() {
   const t = useT();
   const { lang, rate } = useSettings();
   const video = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const lastTimestampRef = useRef<number>(-1);
+
   const [on, setOn] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [handsCount, setHandsCount] = useState(0);
+  const [isMirrored, setIsMirrored] = useState(true);
+  const isMirroredRef = useRef(isMirrored);
+  isMirroredRef.current = isMirrored;
+
   const isUr = lang === "ur";
 
-  const stop = () => {
-    if (stream.current) camera.close(stream.current);
-    stream.current = null;
+  const stop = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (stream.current) {
+      camera.close(stream.current);
+      stream.current = null;
+    }
+    disposeHandLandmarker();
+
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
     setOn(false);
-  };
-  useEffect(() => stop, []);
+    setLoading(false);
+    setHandsCount(0);
+  }, []);
+
+  useEffect(() => stop, [stop]);
 
   const start = async () => {
     if (!camera.isSupported()) return setError(t("cameraUnsupported"));
+    setError("");
+    setLoading(true);
+    setHandsCount(0);
+
     try {
-      stream.current = await camera.open();
-      if (video.current) video.current.srcObject = stream.current;
+      const [landmarker, mediaStream] = await Promise.all([
+        initHandLandmarker(),
+        camera.open(),
+      ]);
+
+      stream.current = mediaStream;
+      const videoEl = video.current;
+      if (!videoEl) {
+        stop();
+        return;
+      }
+
+      videoEl.srcObject = mediaStream;
+      await videoEl.play();
       setOn(true);
-      setError("");
+      setLoading(false);
+
+      const loop = () => {
+        const currentVideo = video.current;
+        const canvas = canvasRef.current;
+        if (!currentVideo || !canvas || !stream.current) return;
+
+        const ctx = canvas.getContext("2d");
+        if (ctx && currentVideo.videoWidth > 0 && currentVideo.videoHeight > 0) {
+          if (
+            canvas.width !== currentVideo.videoWidth ||
+            canvas.height !== currentVideo.videoHeight
+          ) {
+            canvas.width = currentVideo.videoWidth;
+            canvas.height = currentVideo.videoHeight;
+          }
+
+          const now = performance.now();
+          const timestamp =
+            now <= lastTimestampRef.current
+              ? lastTimestampRef.current + 1
+              : now;
+          lastTimestampRef.current = timestamp;
+
+          const landmarks = detectHandLandmarks(
+            landmarker,
+            currentVideo,
+            timestamp
+          );
+          drawLandmarksOnCanvas(
+            ctx,
+            landmarks,
+            canvas.width,
+            canvas.height,
+            isMirroredRef.current
+          );
+          setHandsCount(landmarks.length);
+        }
+
+        rafRef.current = requestAnimationFrame(loop);
+      };
+
+      rafRef.current = requestAnimationFrame(loop);
     } catch {
+      stop();
       setError(t("cameraUnsupported"));
     }
   };
@@ -57,15 +149,44 @@ export function Sign() {
         {/* Left Camera Preview Card */}
         <Panel className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">{isUr ? "کیمرہ پری ویو (ڈیوائس پر)" : "On-Device Camera Preview"}</h2>
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${on ? "bg-c-action text-ink" : "bg-mist text-ink/60"}`}>
-              {on ? (isUr ? "کیمرہ آن" : "Camera Live") : isUr ? "کیمرہ بند" : "Standby"}
+            <h2 className="text-lg font-bold">
+              {isUr ? "کیمرہ پری ویو (ڈیوائس پر)" : "On-Device Camera Preview"}
+            </h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                on ? "bg-c-action text-ink" : "bg-mist text-ink/60"
+              }`}
+            >
+              {on
+                ? isUr
+                  ? "کیمرہ آن"
+                  : "Camera Live"
+                : loading
+                ? isUr
+                  ? "لوڈ ہو رہا ہے..."
+                  : "Loading..."
+                : isUr
+                ? "کیمرہ بند"
+                : "Standby"}
             </span>
           </div>
 
           <div className="relative overflow-hidden rounded-2xl border border-line bg-ink/10">
-            <video ref={video} autoPlay playsInline muted className="aspect-4/3 w-full object-cover" />
-            {!on && (
+            <video
+              ref={video}
+              autoPlay
+              playsInline
+              muted
+              className={`aspect-4/3 w-full object-cover ${
+                isMirrored ? "scale-x-[-1]" : ""
+              }`}
+            />
+            <canvas
+              ref={canvasRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+            {!on && !loading && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
                 <span className="text-5xl" aria-hidden>
                   📷
@@ -73,20 +194,63 @@ export function Sign() {
                 <p className="max-w-xs text-sm font-bold text-ink/70">
                   {isUr
                     ? "کیمرہ کھولیں تاکہ اشاروں کی پریکٹس کر سکیں۔ کوئی ویڈیو سرور پر نہیں جاتی۔"
-                    : "Open the camera to preview hand framing. Video never leaves your device."}
+                    : "Open the camera to preview hand landmarks. Video never leaves your device."}
                 </p>
               </div>
             )}
           </div>
 
+          {on && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl bg-mist/60 px-3 py-2 text-center text-sm font-bold text-ink"
+            >
+              {handsCount > 0
+                ? isUr
+                  ? `${handsCount} ہاتھ شناخت ہو رہے ہیں`
+                  : `${handsCount} hand(s) detected`
+                : isUr
+                ? "اپنا ہاتھ کیمرے کے سامنے واضح رکھیں"
+                : "Hold your hand clearly inside the camera frame"}
+            </div>
+          )}
+
           {error && <Notice tone="error">{error}</Notice>}
 
-          <Button full size="lg" variant={on ? "danger" : "primary"} icon={on ? "⏹️" : "📷"} onClick={on ? stop : start}>
-            {on ? t("closeCamera") : t("openCamera")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              full
+              size="lg"
+              variant={on ? "danger" : "primary"}
+              icon={on ? "⏹️" : "📷"}
+              onClick={on ? stop : start}
+            >
+              {on ? t("closeCamera") : t("openCamera")}
+            </Button>
+            {on && (
+              <Button
+                full
+                size="lg"
+                variant="secondary"
+                onClick={() => setIsMirrored((prev) => !prev)}
+              >
+                {isMirrored
+                  ? isUr
+                    ? "مرر: آن"
+                    : "Mirror: ON"
+                  : isUr
+                  ? "مرر: بند"
+                  : "Mirror: OFF"}
+              </Button>
+            )}
+          </div>
 
           <p className="text-xs font-bold text-ink/60">
-            🔒 {isUr ? "اصول 5: کیمرہ ویڈیو کبھی سرور پر اپ لوڈ نہیں ہوتی۔" : "Privacy Rule #5: Camera video is processed locally and never uploaded."}
+            🔒{" "}
+            {isUr
+              ? "اصول 5: کیمرہ ویڈیو کبھی سرور پر اپ لوڈ نہیں ہوتی۔"
+              : "Privacy Rule #5: Camera video is processed locally and never uploaded."}
           </p>
         </Panel>
 
@@ -94,7 +258,9 @@ export function Sign() {
         <Panel className="space-y-4">
           <div>
             <h2 className="text-lg font-bold">
-              {isUr ? "بنیادی پاکستانی اشارے (دبا کر آواز سنیں)" : "Starter PSL Signs — Tap Any Card to Speak"}
+              {isUr
+                ? "بنیادی پاکستانی اشارے (دبا کر آواز سنیں)"
+                : "Starter PSL Signs — Tap Any Card to Speak"}
             </h2>
             <p className="mt-1 text-xs text-ink/65">
               {isUr
@@ -118,8 +284,12 @@ export function Sign() {
                     {s.emoji}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-ink">{phrase}</span>
-                    <span className="mt-0.5 block text-xs text-ink/65">{cue}</span>
+                    <span className="block truncate text-sm font-bold text-ink">
+                      {phrase}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-ink/65">
+                      {cue}
+                    </span>
                   </span>
                   <span aria-hidden className="text-xs text-teal">
                     🔊
