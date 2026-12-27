@@ -48,6 +48,27 @@ export interface PhotoAdapter {
   pick(): Promise<string | null>;
 }
 
+export interface LocationPoint {
+  latitude: number;
+  longitude: number;
+  timestamp: number;
+}
+
+export interface LocationHandle {
+  stop(): void;
+}
+
+export interface LocationAdapter {
+  isSupported(): boolean;
+  current(): Promise<LocationPoint>;
+  watch(onPoint: (point: LocationPoint) => void, onError: (message: string) => void): LocationHandle;
+}
+
+export interface PinAdapter {
+  createHash(pin: string): Promise<{ salt: string; hash: string }>;
+  verify(pin: string, salt: string, hash: string): Promise<boolean>;
+}
+
 export interface StorageAdapter {
   get<T>(key: string, fallback: T): T;
   set<T>(key: string, value: T): void;

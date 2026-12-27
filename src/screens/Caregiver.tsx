@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { files, storage } from "@/adapters";
+import { api } from "@/lib/api";
 import { Badge, Button, ConfirmButton, EmptyState, LinkButton, Notice, PageHeader, Panel, Section, Segmented, TextField } from "@/components/ui";
 import { useT } from "@/i18n";
 import type { Lang } from "@/logic/types";
@@ -9,31 +10,127 @@ import { useCustomCards } from "@/store/customCards";
 import { useProfiles } from "@/store/profiles";
 import { useRoutine } from "@/store/routine";
 import { useSettings } from "@/store/settings";
+import { useFocusLock } from "@/store/focusLock";
+import { FamilyCareCircle } from "@/components/FamilyCareCircle";
+import { useCareCircle } from "@/store/careCircle";
 
 export function Caregiver() {
   const t = useT();
   const setSettings = useSettings((s) => s.set);
+  const { salt, hash, setPin, lock } = useFocusLock();
+  const clearFocusLock = useFocusLock((s) => s.clear);
+  const clearCareCircles = useCareCircle((s) => s.clearAll);
+  const removeCareCircle = useCareCircle((s) => s.removeCircle);
   const { user, signOut, signInDemo } = useAuth();
-  const { profiles, activeId, add, remove, setActive } = useProfiles();
+  const { profiles, activeId, add, addRemote, mergeRemote, remove, setActive } = useProfiles();
   const [name, setName] = useState("");
   const [lang, setLang] = useState<Lang>("en");
   const [notice, setNotice] = useState("");
+  const [focusNotice, setFocusNotice] = useState("");
+  const [carePin, setCarePin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [focusError, setFocusError] = useState("");
+
+  useEffect(() => {
+    if (!user || user.isDemo) return;
+    let active = true;
+    api<{
+      profiles: Array<{
+        id: string;
+        name: string;
+        language: string;
+        is_owner: boolean;
+        care_role: "family_admin" | "nurse_caregiver" | "family_viewer" | null;
+      }>;
+    }>("/profiles")
+      .then(({ profiles: remoteProfiles }) => {
+        if (active) {
+          mergeRemote(user.id, remoteProfiles.map((profile) => ({
+            ...profile,
+            language: profile.language === "ur" ? "ur" : "en",
+          })));
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) setNotice(reason instanceof Error ? reason.message : t("profilesUnavailable"));
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.isDemo]);
 
   const langOptions = [
     { value: "en" as const, label: "English" },
     { value: "ur" as const, label: "اردو" },
   ];
 
-  const addProfile = (e: React.FormEvent) => {
+  const addProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    add(name, lang);
+    if (user && !user.isDemo) {
+      try {
+        const { profile } = await api<{ profile: { id: string; name: string; language: string; is_owner?: boolean } }>("/profiles", {
+          method: "POST",
+          body: JSON.stringify({ name: name.trim(), language: lang }),
+        });
+        addRemote(user.id, {
+          id: profile.id,
+          name: profile.name,
+          language: profile.language === "ur" ? "ur" : "en",
+          is_owner: profile.is_owner,
+        });
+      } catch (reason) {
+        setNotice(reason instanceof Error ? reason.message : t("profilesUnavailable"));
+        return;
+      }
+    } else {
+      add(name, lang);
+    }
     setName("");
+  };
+
+  const deleteProfile = async (id: string) => {
+    const profile = profiles.find((item) => item.id === id);
+    if (profile?.ownerId && profile.isOwner === false) return;
+    if (profile?.ownerId && user && !user.isDemo) {
+      try {
+        await api(`/profiles/${profile.id}`, { method: "DELETE" });
+      } catch (reason) {
+        setNotice(reason instanceof Error ? reason.message : t("profilesUnavailable"));
+        return;
+      }
+    }
+    removeCareCircle(id);
+    remove(id);
   };
 
   const choose = (id: string, l: Lang) => {
     setActive(id);
     setSettings({ lang: l });
+  };
+
+  const lockFocusMode = async () => {
+    setFocusError("");
+    if (salt && hash) {
+      lock();
+      return;
+    }
+    if (!/^\d{4}$/.test(carePin)) {
+      setFocusError(t("focusPinInvalid"));
+      return;
+    }
+    if (carePin !== confirmPin) {
+      setFocusError(t("focusPinMismatch"));
+      return;
+    }
+    try {
+      await setPin(carePin);
+      setCarePin("");
+      setConfirmPin("");
+      setFocusNotice(t("focusPinSet"));
+    } catch {
+      setFocusError(t("focusPinInvalid"));
+    }
   };
 
   const exportData = () => {
@@ -45,16 +142,28 @@ export function Caregiver() {
       customCards: useCustomCards.getState().cards,
       routine: useRoutine.getState().steps,
       savedPhrases: useActivity.getState().savedPhrases,
+      careCircles: useCareCircle.getState().circles,
       settings: storage.get("settings", {}),
     };
     files.download(`sahaara-data-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2));
   };
 
-  const deleteAll = () => {
+  const deleteAll = async () => {
+    if (user && !user.isDemo) {
+      try {
+        await api("/profiles?all=1", { method: "DELETE" });
+      } catch (reason) {
+        setNotice(reason instanceof Error ? reason.message : t("profilesUnavailable"));
+        return;
+      }
+    }
     useProfiles.getState().clearAll();
     useCustomCards.getState().clearAll();
     useRoutine.getState().clearAll();
     useActivity.getState().clearHistory();
+    clearCareCircles();
+    useProfiles.getState().clearRemote();
+    clearFocusLock();
     setNotice(t("dataDeleted"));
   };
 
@@ -117,9 +226,13 @@ export function Caregiver() {
                     {t("useProfile")}
                   </Button>
                 )}
-                <ConfirmButton icon="🗑️" confirmText={t("areYouSure")} yesText={t("yes")} cancelText={t("cancel")} onConfirm={() => remove(p.id)}>
-                  {t("remove")}
-                </ConfirmButton>
+                {p.isOwner !== false && (
+                  <ConfirmButton icon="🗑️" confirmText={t("areYouSure")} yesText={t("yes")} cancelText={t("cancel")} onConfirm={() => {
+                    void deleteProfile(p.id);
+                  }}>
+                    {t("remove")}
+                  </ConfirmButton>
+                )}
               </Panel>
             ))}
           </ul>
@@ -134,6 +247,43 @@ export function Caregiver() {
           </Button>
         </Panel>
       </Section>
+
+      <Section title={t("focusLock")}>
+        <Panel className="space-y-4">
+          <p className="text-lg">{t("focusModeDescription")}: {t("board")}, {t("feelings")}, {t("routine")}, {t("emergency")}.</p>
+          {!salt || !hash ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                label={t("caregiverPin")}
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                autoComplete="new-password"
+                value={carePin}
+                onChange={(event) => setCarePin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                required
+              />
+              <TextField
+                label={t("focusPinConfirm")}
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                autoComplete="new-password"
+                value={confirmPin}
+                onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+                required
+              />
+            </div>
+          ) : <p>{t("focusPinConfigured")}</p>}
+          {focusError && <Notice tone="error">{focusError}</Notice>}
+          {focusNotice && <Notice tone="success">{focusNotice}</Notice>}
+          <Button onClick={lockFocusMode} disabled={(!salt || !hash) && (!carePin || !confirmPin)}>
+            🔒 {t("focusLock")}
+          </Button>
+        </Panel>
+      </Section>
+
+      <FamilyCareCircle />
 
       <Section title={t("yourData")}>
         <Panel className="space-y-4">

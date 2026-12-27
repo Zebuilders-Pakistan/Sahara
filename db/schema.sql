@@ -23,6 +23,39 @@ CREATE TABLE IF NOT EXISTS communicators (
 
 CREATE INDEX IF NOT EXISTS communicators_owner_idx ON communicators(owner_id);
 
+CREATE TABLE IF NOT EXISTS care_circle_members (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  communicator_id uuid NOT NULL REFERENCES communicators(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role text NOT NULL CHECK (role IN ('family_admin', 'nurse_caregiver', 'family_viewer')),
+  phone text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (communicator_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS care_circle_members_user_idx ON care_circle_members(user_id, communicator_id);
+
+CREATE TABLE IF NOT EXISTS care_updates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  communicator_id uuid NOT NULL REFERENCES communicators(id) ON DELETE CASCADE,
+  author_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message text NOT NULL,
+  photo_data text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS care_updates_communicator_idx ON care_updates(communicator_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS location_heartbeats (
+  communicator_id uuid PRIMARY KEY REFERENCES communicators(id) ON DELETE CASCADE,
+  consented boolean NOT NULL DEFAULT false,
+  latitude double precision,
+  longitude double precision,
+  inside_safe_zone boolean,
+  consent_version bigint NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS custom_cards (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

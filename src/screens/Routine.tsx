@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 import { speakText } from "@/lib/speak";
 import { useRoutine } from "@/store/routine";
 import { useSettings } from "@/store/settings";
+import { useFocusLock } from "@/store/focusLock";
 
 // OWNER: Member 7 (content, testing & routines). Picture schedule saved on the device.
 const emptyStep = { emoji: "⭐", en: "", ur: "" };
@@ -12,6 +13,7 @@ export function Routine() {
   const t = useT();
   const { lang, rate } = useSettings();
   const { steps, done, toggle, resetDay, add, remove, move } = useRoutine();
+  const focusLocked = useFocusLock((s) => s.locked);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(emptyStep);
 
@@ -33,7 +35,7 @@ export function Routine() {
         icon="📅"
         title={t("routine")}
         subtitle={t("routineIntro")}
-        actions={
+        actions={!focusLocked && (
           <>
             {!editing && (
               <Button variant="secondary" icon="↺" onClick={resetDay} disabled={!finished}>
@@ -44,7 +46,7 @@ export function Routine() {
               {editing ? t("finish") : t("edit")}
             </Button>
           </>
-        }
+        )}
       />
 
       <div className="mb-4">
@@ -82,7 +84,7 @@ export function Routine() {
                 </span>
                 <span className={`text-xl font-bold ${isDone ? "line-through" : ""}`}>{label}</span>
               </button>
-              {editing ? (
+              {editing && !focusLocked ? (
                 <div className="flex gap-1">
                   <Button size="sm" variant="secondary" aria-label={t("moveUp")} disabled={i === 0} onClick={() => move(s.id, -1)}>
                     ↑
@@ -112,7 +114,7 @@ export function Routine() {
         })}
       </ol>
 
-      {editing && (
+      {editing && !focusLocked && (
         <Panel as="form" onSubmit={addStep} className="mt-6 space-y-4">
           <h2 className="text-2xl font-bold">{t("addStep")}</h2>
           <div className="grid gap-4 sm:grid-cols-[8rem_1fr_1fr]">

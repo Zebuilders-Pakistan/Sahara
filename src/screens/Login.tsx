@@ -19,8 +19,8 @@ export function Login() {
 
   const [form, setForm] = useState({
     name: "",
-    email: "caregiver@sahaara.org",
-    password: "demo1234",
+    email: "",
+    password: "",
     role: "caregiver" as UserRole,
   });
   const [showPw, setShowPw] = useState(false);
@@ -34,14 +34,14 @@ export function Login() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     try {
       if (mode === "login") {
-        signIn(form.email, form.password);
+        await signIn(form.email, form.password);
       } else {
-        register({ name: form.name, email: form.email, password: form.password, role: form.role });
+        await register({ name: form.name, email: form.email, password: form.password, role: form.role });
       }
       nav("/dashboard");
     } catch (err) {
@@ -230,7 +230,7 @@ export function Login() {
                     type={showPw ? "text" : "password"}
                     dir="ltr"
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    minLength={mode === "login" ? 4 : 6}
+                    minLength={8}
                     placeholder="••••••••"
                     className="min-h-12 w-full rounded-xl border-2 border-line bg-white px-3.5 py-2.5 pe-16 text-base focus:border-teal"
                     value={form.password}
